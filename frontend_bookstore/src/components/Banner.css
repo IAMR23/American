@@ -37,9 +37,9 @@
 
 .banner-button-admin { width: clamp(150px, 16vw, 260px); }
 .banner-welcome {
-  width: clamp(220px, 17vw, 280px);
-  height: clamp(78px, 6.2vw, 102px);
-  flex: 0 0 clamp(220px, 17vw, 280px);
+  width: clamp(180px, 15vw, 252px);
+  aspect-ratio: 252 / 79;
+  flex: 0 0 clamp(180px, 15vw, 252px);
 }
 
 .banner-login {
@@ -71,7 +71,10 @@
   object-fit: contain;
 }
 
-.banner-welcome img { height: 100%; visibility: hidden; }
+.banner-welcome img {
+  width: 100%;
+  height: auto;
+}
 
 .banner-button:hover,
 .banner-welcome:hover {
@@ -81,44 +84,23 @@
 
 .banner-button.active { filter: drop-shadow(0 0 9px #fff); }
 
-.banner-welcome span,
 .banner-welcome strong {
   position: absolute;
-  right: 10%;
-  left: 10%;
+  top: 8%;
+  right: 9%;
+  left: 9%;
+  height: 34%;
   overflow: hidden;
   display: grid;
   place-items: center;
+  padding: 0 8px;
+  color: #fff6c8;
+  font: 900 clamp(11px, .95vw, 16px)/1 Arial, sans-serif;
   text-align: center;
   text-overflow: ellipsis;
-  text-shadow: 0 2px 3px #000;
+  text-shadow: 0 2px 3px #5d0000, 0 0 3px #000;
+  text-transform: uppercase;
   white-space: nowrap;
-  box-shadow: inset 0 1px 2px #fff8, 0 1px 2px #0008;
-}
-
-.banner-welcome span {
-  top: 5%;
-  height: 31%;
-  border: 2px solid #ffd34d;
-  border-radius: 999px;
-  color: #fff;
-  background: linear-gradient(#e8432f, #a20e0a);
-  font: 900 clamp(12px, 1vw, 17px)/1 Arial, sans-serif;
-  text-transform: uppercase;
-}
-
-.banner-welcome strong {
-  right: 8%;
-  bottom: 5%;
-  left: 8%;
-  height: 36%;
-  padding: 3px 8px;
-  border: 2px solid #e8c12e;
-  border-radius: 999px;
-  color: #ffdf35;
-  background: linear-gradient(#087640, #034922);
-  font: 900 clamp(12px, 1vw, 17px)/1 Arial, sans-serif;
-  text-transform: uppercase;
 }
 
 .banner-footer-nav {
@@ -130,17 +112,17 @@
   min-height: 58px;
   display: flex;
   align-items: center;
-  gap: clamp(16px, 2.3vw, 38px);
-  overflow-x: auto;
+  gap: clamp(8px, 1vw, 16px);
+  overflow: hidden;
   padding: 8px clamp(18px, 4vw, 64px);
   color: #fff;
   background: linear-gradient(180deg, #07111d10, #07111de8);
   border-top: 1px solid #ffffff38;
-  scrollbar-width: thin;
   text-shadow: 0 2px 4px #000, 0 0 9px #000;
 }
 
-.banner-footer-nav a {
+.banner-footer-nav a,
+.banner-footer-track a {
   flex: 0 0 auto;
   color: #fff;
   font: 800 clamp(14px, 1.15vw, 20px) Georgia, 'Times New Roman', serif;
@@ -150,10 +132,36 @@
 .banner-footer-nav a:hover,
 .banner-footer-nav a.active { color: #ffc42d; }
 
-.banner-footer-nav .banner-karaoke-link {
-  margin-left: auto;
-  color: #ffd670;
+.banner-footer-track {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 2.3vw, 38px);
+  overflow-x: auto;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
 }
+
+.banner-footer-track::-webkit-scrollbar { display: none; }
+
+.banner-nav-arrow {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #ffffff7d;
+  border-radius: 50%;
+  color: #fff;
+  background: #07111dc7;
+  font-size: 22px;
+  box-shadow: 0 2px 6px #0008;
+}
+
+.banner-nav-arrow:disabled { visibility: hidden; }
+.banner-nav-arrow:not(:disabled):hover { color: #ffc42d; border-color: #ffc42d; }
 
 .home-admin-toolbar {
   position: relative;
@@ -247,7 +255,7 @@
   .global-banner { min-height: clamp(330px, 48vw, 460px); }
   .banner-actions { flex-wrap: wrap; align-content: flex-start; }
   .banner-button { width: clamp(100px, 20vw, 165px); }
-  .banner-welcome { width: clamp(210px, 32vw, 260px); height: 88px; flex-basis: clamp(210px, 32vw, 260px); }
+  .banner-welcome { width: clamp(180px, 30vw, 252px); flex-basis: clamp(180px, 30vw, 252px); }
   .banner-button-admin { width: clamp(140px, 25vw, 220px); }
 }
 
@@ -255,11 +263,12 @@
   .global-banner { min-height: 360px; }
   .banner-actions { gap: 2px 5px; padding-inline: 4px; }
   .banner-button { width: 30%; }
-  .banner-welcome { width: 62%; height: 86px; flex-basis: 62%; }
+  .banner-welcome { width: 58%; flex-basis: 58%; }
   .banner-button-admin { width: 42%; }
-  .banner-button img, .banner-welcome img { height: 56px; }
-  .banner-welcome span, .banner-welcome strong { font-size: 13px; }
-  .banner-footer-nav { min-height: 52px; gap: 18px; padding-inline: 14px; }
-  .banner-footer-nav .banner-karaoke-link { margin-left: 0; }
+  .banner-button img { height: 56px; }
+  .banner-welcome img { height: auto; }
+  .banner-welcome strong { font-size: 12px; }
+  .banner-footer-nav { min-height: 52px; gap: 6px; padding-inline: 10px; }
+  .banner-nav-arrow { width: 30px; height: 30px; flex-basis: 30px; }
   .home-cover-card.is-editing .home-cover-preview { min-height: 320px; padding: 12px; }
 }

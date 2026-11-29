@@ -5,7 +5,7 @@ import PasswordField from '../components/PasswordField.jsx';
 import { api, assetUrl, isPrivateDropboxPreview } from '../lib/api.js';
 import { createGalleryId, readGalleryItems, writeGalleryItems } from '../lib/gallery.js';
 
-const sections = ['books', 'genres', 'home', 'gallery', 'users', 'backgrounds'];
+const sections = ['genres', 'home', 'gallery', 'users', 'backgrounds'];
 const labels = { books: 'Libros', genres: 'Géneros', home: 'Inicio', gallery: 'Galería otros', users: 'Usuarios', backgrounds: 'Fondos' };
 const emptyFilters = { q: '', author: '', category: '', classification: '' };
 
@@ -171,7 +171,7 @@ function BackgroundForm({ onSubmit, imageFile, setImageFile }) {
 
 function GalleryForm({ onSubmit, initial, onCancel }) {
   return <form className="admin-form admin-form-fields gallery-admin-form" onSubmit={onSubmit}>
-    <div className="form-heading"><h3>{initial ? 'Editar publicación' : 'Nueva publicación'}</h3><p>Esta publicación aparecerá en la sección “Otros” del catálogo.</p></div>
+    <div className="form-heading"><h3>{initial ? 'Editar publicación' : 'Nueva publicación'}</h3><p>Esta publicación aparecerá como botón en “Galería Otros”.</p></div>
     <label>Título<input name="title" required maxLength="160" defaultValue={initial?.title || ''} /></label>
     <label>Botón<select name="buttonStyle" defaultValue={initial?.buttonStyle || 'red'}><option value="red">Rojo</option><option value="blue">Azul</option><option value="gold">Dorado</option><option value="green">Verde</option><option value="silver">Plateado</option></select></label>
     <label className="wide">URL Media <small>Opcional</small><input name="mediaUrl" type="url" placeholder="https://ejemplo.com/contenido" defaultValue={initial?.mediaUrl || ''} /></label>
@@ -179,7 +179,7 @@ function GalleryForm({ onSubmit, initial, onCancel }) {
   </form>;
 }
 
-export default function Admin({ initialSection = 'books', standalone = false }) {
+export default function Admin({ initialSection = 'genres', standalone = false }) {
   const [section, setSection] = useState(initialSection);
   const [data, setData] = useState([]);
   const [message, setMessage] = useState('');

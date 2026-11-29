@@ -113,11 +113,27 @@ export default function Home() {
     setDraft((current) => ({ ...current, cards: [...current.cards, { label: 'Nueva sección', image: '', to: '/generos/nueva-seccion' }] }));
   }
 
+  function updateNavLink(index, key, value) {
+    setDraft((current) => ({ ...current, navLinks: current.navLinks.map((item, itemIndex) => itemIndex === index ? { ...item, [key]: value } : item) }));
+  }
+
+  function addNavLink() {
+    setDraft((current) => ({ ...current, navLinks: [...current.navLinks, { label: 'Nueva palabra', to: '/' }] }));
+  }
+
+  function removeNavLink(index) {
+    setDraft((current) => ({ ...current, navLinks: current.navLinks.filter((_, itemIndex) => itemIndex !== index) }));
+  }
+
   if (!shownPage) return <main className="bookstore-home"><div className="state">Cargando página…</div></main>;
 
   return <main className="bookstore-home redesigned-home" style={contentStyle}>
     {notice && <div className="home-save-notice" role="status">{notice}</div>}
     {user?.role === 'admin' && <div className="home-admin-toolbar"><button type="button" className={editing ? 'active' : ''} onClick={editing ? savePage : startEditing}>{editing ? <><FiSave /> Guardar cambios</> : <><FiEdit3 /> Editar contenido del inicio</>}</button></div>}
+    {editing && <section className="home-page-editor">
+      <div className="home-editor-nav-title"><div><strong>Palabras de navegación</strong><span>Edita el texto y la ruta o enlace al que debe dirigir.</span></div><button type="button" onClick={addNavLink}><FiPlus /> Agregar palabra</button></div>
+      <div className="home-editor-nav-list">{draft.navLinks.map((item, index) => <div className="home-editor-nav-row" key={`nav-editor-${index}`}><label><span>Palabra</span><input value={item.label} onChange={(event) => updateNavLink(index, 'label', event.target.value)} placeholder="Aventura" /></label><label><span>Ruta o enlace</span><input value={item.to} onChange={(event) => updateNavLink(index, 'to', event.target.value)} placeholder="/generos/aventura" /></label><button type="button" onClick={() => removeNavLink(index)} aria-label={`Quitar ${item.label || 'palabra'}`}><FiTrash2 /></button></div>)}</div>
+    </section>}
     <section className="home-cover-section">
       <div className="home-cover-grid">
         {shownPage.cards.map((card, index) => editing ? <EditableCard key={`edit-${index}`} card={card} index={index} setDraft={setDraft} /> : <EditableLink key={`${card.label}-${index}`} className="home-cover-card" to={card.to}>{card.image ? <img src={card.image} alt={card.label} loading="lazy" /> : <div className="home-cover-image-empty" aria-label={`Sin portada para ${card.label}`} />}</EditableLink>)}

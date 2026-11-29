@@ -33,6 +33,11 @@ export default function Catalog() {
     };
   }, []);
 
+  useEffect(() => {
+    if (window.location.hash !== '#otros') return;
+    requestAnimationFrame(() => document.getElementById('otros')?.scrollIntoView({ block: 'start' }));
+  }, []);
+
   const secondaryStyle = secondaryBackground?.image?.detail ? { backgroundImage: `url(${secondaryBackground.image.detail})` } : undefined;
 
   return <main className="bookstore-home all-content-page">
