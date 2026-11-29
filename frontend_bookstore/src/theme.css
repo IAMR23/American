@@ -235,6 +235,21 @@
 .row-actions > label select { min-width: 125px; }
 .admin-record-summary { display: flex !important; align-items: center; gap: 14px; min-width: 0; }
 .admin-record-summary > div { display: grid; gap: 5px; }
+.gallery-admin-form .form-heading { grid-column: 1 / -1; }
+.admin-list.gallery-admin-list { display: grid; gap: 10px; margin-top: 16px; }
+.admin-list.gallery-admin-list article { gap: 18px; border: 1px solid var(--line); border-radius: 10px; background: #1a1815; }
+.gallery-button-preview, .gallery-publication { display: inline-flex; align-items: center; justify-content: center; min-width: 150px; min-height: 42px; padding: 9px 20px; border: 2px solid #e0bb54; border-radius: 999px; color: #fff; background: linear-gradient(#df2b25, #9d0906); box-shadow: inset 0 2px 4px #fff6, 0 4px 10px #0005; font-weight: 900; text-align: center; text-shadow: 1px 1px 2px #000; overflow-wrap: anywhere; }
+.gallery-button-preview.is-blue, .gallery-publication.is-blue { background: linear-gradient(#2964b7, #0d295e); }
+.gallery-button-preview.is-gold, .gallery-publication.is-gold { color: #241808; background: linear-gradient(#ffe37d, #d39216); text-shadow: 1px 1px 1px #fff7; }
+.gallery-button-preview.is-green, .gallery-publication.is-green { background: linear-gradient(#26a667, #075931); }
+.gallery-button-preview.is-silver, .gallery-publication.is-silver { color: #183117; border-color: #d9d9d9; background: linear-gradient(#fff, #a9a9a9); text-shadow: 1px 1px 1px #fff; }
+.gallery-admin-list .admin-record-summary { flex: 1; }
+.gallery-admin-list .admin-record-summary > div { min-width: 0; }
+.gallery-admin-list .admin-record-summary small { overflow-wrap: anywhere; }
+.gallery-other-list { display: grid; gap: 14px; padding-top: 22px; }
+.gallery-other-list p { color: #91887a; text-align: center; }
+.gallery-publication { width: 100%; min-width: 0; transition: transform .2s ease, filter .2s ease; }
+a.gallery-publication:hover { filter: brightness(1.12); transform: translateY(-2px); }
 .background-record-preview { flex: 0 0 auto; width: 112px; height: 68px; object-fit: cover; border: 1px solid #4b453b; border-radius: 7px; }
 .row-actions .active-background { cursor: default; color: #b8f3c9; border-color: #2f8f55; background: #173c25; opacity: 1; }
 .admin-modal-backdrop { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; padding: 24px; background: #080706d9; backdrop-filter: blur(5px); }

@@ -3,6 +3,7 @@ import { FiEdit3, FiImage, FiPlus, FiSave, FiTrash2 } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { api, assetUrl } from '../lib/api.js';
+import { convertImageToWebp } from '../lib/images.js';
 import './Home.css';
 
 const STORAGE_KEY = 'book-store-home-page-v1';
@@ -27,23 +28,45 @@ function EditableLink({ to, children, className = '' }) {
   return <Link className={className} to={to || '/'}>{children}</Link>;
 }
 
-function Field({ label, value, onChange, placeholder }) {
-  return <label><span>{label}</span><input value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} /></label>;
-}
-
 function EditableCard({ card, index, setDraft }) {
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
   const update = (key, value) => setDraft((current) => ({ ...current, cards: current.cards.map((item, itemIndex) => itemIndex === index ? { ...item, [key]: value } : item) }));
   const routeSuffix = (card.to || '').replace(/^\/?generos\//, '').replace(/^\//, '');
   const updateRoute = (value) => update('to', `/generos/${value.replace(/^\/?generos\//, '').replace(/^\/+/, '')}`);
   const remove = () => setDraft((current) => ({ ...current, cards: current.cards.filter((_, itemIndex) => itemIndex !== index) }));
+
+  async function uploadImage(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setUploading(true);
+    setUploadError('');
+    try {
+      const webpFile = await convertImageToWebp(file);
+      const body = new FormData();
+      body.set('name', `Portada de inicio ${card.label || index + 1}`);
+      body.set('image', webpFile, webpFile.name);
+      const result = await api('/admin/backgrounds', { method: 'POST', body });
+      const uploaded = result?.item || result?.background || result;
+      const imageUrl = uploaded?.image?.detail || uploaded?.image?.thumbnail || uploaded?.url;
+      if (!imageUrl) throw new Error('La imagen se subió, pero no se recibió su dirección.');
+      update('image', imageUrl);
+    } catch (error) {
+      setUploadError(error.message);
+    } finally {
+      setUploading(false);
+    }
+  }
+
   return <article className="home-cover-card is-editing">
     <div className="home-cover-preview">{card.image ? <img src={card.image} alt="" /> : <FiImage />}</div>
-    <div className="home-cover-fields"><Field label="Nombre" value={card.label} onChange={(value) => update('label', value)} placeholder="Nombre de la sección" /><Field label="Carátula" value={card.image} onChange={(value) => update('image', value)} placeholder="https://..." /><label><span>Ruta</span><div className="genre-route-field"><strong>/generos/</strong><input value={routeSuffix} onChange={(event) => updateRoute(event.target.value)} placeholder="aventura" /></div></label><button className="remove-cover" type="button" onClick={remove}><FiTrash2 /> Eliminar cuadro</button></div>
+    <div className="home-cover-fields"><label className={`home-cover-upload ${uploading ? 'is-uploading' : ''}`}><span>{uploading ? 'Convirtiendo y subiendo…' : 'Subir imagen'}</span><input type="file" accept="image/png,image/jpeg,image/webp,image/avif" disabled={uploading} onChange={uploadImage} /></label>{uploadError && <small className="home-cover-upload-error" role="alert">{uploadError}</small>}<label><span>Ruta</span><div className="genre-route-field"><strong>/generos/</strong><input value={routeSuffix} onChange={(event) => updateRoute(event.target.value)} placeholder="aventura" /></div></label><button className="remove-cover" type="button" onClick={remove} disabled={uploading}><FiTrash2 /> Eliminar cuadro</button></div>
   </article>;
 }
 
 export default function Home() {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const [page, setPage] = useState(null);
   const [draft, setDraft] = useState(null);
   const [editing, setEditing] = useState(false);
@@ -51,27 +74,23 @@ export default function Home() {
 
   useEffect(() => {
     const saved = readSavedPage();
-    if (saved) {
-      setPage(saved);
-      return;
-    }
-    Promise.all([api('/catalog/genres'), api('/catalog/home'), api('/catalog/home-config')])
+    const freshRequest = { cache: 'no-store' };
+    Promise.all([api('/catalog/genres', freshRequest), api('/catalog/home', freshRequest), api('/catalog/home-config', freshRequest)])
       .then(([genreData, homeData, homeConfig]) => {
         const genres = genreData.items || [];
         const shelves = homeData.byGenre || [];
         setPage({
           heroImage: homeData.background?.image?.detail || homeConfig.background?.image?.detail || '',
           contentBackground: homeData.secondaryBackground?.image?.detail || homeConfig.secondaryBackground?.image?.detail || '',
-          karaokeUrl: 'https://www.american-karaoke.com/',
-          navLinks: genres.slice(0, 8).map((genre) => ({ label: genre.name, to: `/generos/${genre.slug}` })),
-          cards: shelves.slice(0, 20).map((shelf) => ({ label: shelf.genre.name, to: `/generos/${shelf.genre.slug}`, image: assetUrl(shelf.books?.[0]?.cover?.detail || shelf.books?.[0]?.cover?.thumbnail || shelf.books?.[0]?.imageUrl || '') }))
+          karaokeUrl: saved?.karaokeUrl || 'https://www.american-karaoke.com/',
+          navLinks: saved?.navLinks || genres.slice(0, 8).map((genre) => ({ label: genre.name, to: `/generos/${genre.slug}` })),
+          cards: saved?.cards || shelves.slice(0, 20).map((shelf) => ({ label: shelf.genre.name, to: `/generos/${shelf.genre.slug}`, image: assetUrl(shelf.books?.[0]?.cover?.detail || shelf.books?.[0]?.cover?.thumbnail || shelf.books?.[0]?.imageUrl || '') }))
         });
       })
-      .catch(() => setPage({ heroImage: '', contentBackground: '', karaokeUrl: 'https://www.american-karaoke.com/', navLinks: [{ label: 'Catálogo', to: '/catalogo' }], cards: [] }));
+      .catch(() => setPage(saved || { heroImage: '', contentBackground: '', karaokeUrl: 'https://www.american-karaoke.com/', navLinks: [{ label: 'Catálogo', to: '/catalogo' }], cards: [] }));
   }, []);
 
   const shownPage = editing ? draft : page;
-  const heroStyle = useMemo(() => shownPage?.heroImage ? { backgroundImage: `linear-gradient(180deg,rgba(8,5,3,.04) 48%,rgba(8,5,3,.72) 100%),url(${shownPage.heroImage})` } : undefined, [shownPage?.heroImage]);
   const contentStyle = useMemo(() => shownPage?.contentBackground ? { backgroundImage: `linear-gradient(rgba(21,74,112,.18),rgba(21,74,112,.18)),url(${shownPage.contentBackground})` } : undefined, [shownPage?.contentBackground]);
 
   function startEditing() {
@@ -83,6 +102,7 @@ export default function Home() {
   function savePage() {
     const cleanPage = { ...draft, navLinks: draft.navLinks.filter((item) => item.label.trim()), cards: draft.cards.filter((item) => item.label.trim()) };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanPage));
+    window.dispatchEvent(new CustomEvent('bookstore:home-navigation-updated', { detail: cleanPage }));
     setPage(cleanPage);
     setDraft(null);
     setEditing(false);
@@ -95,20 +115,12 @@ export default function Home() {
 
   if (!shownPage) return <main className="bookstore-home"><div className="state">Cargando página…</div></main>;
 
-  return <main className="bookstore-home redesigned-home">
-    <section className="home-hero" style={heroStyle}>
-      <div className="home-hero-fallback"><span>Book</span><strong>Store</strong><small>Online</small></div>
-      <nav className="home-main-nav" aria-label="Navegación principal">
-        <div className="home-auth-links">{user ? <><Link to={user.role === 'admin' ? '/admin' : '/biblioteca'}>{user.role === 'admin' ? 'Administración' : 'Mi biblioteca'}</Link><button type="button" onClick={logout}>Salir</button></> : <><Link to="/acceso">Ingresar</Link><Link to="/acceso">Registrarse</Link></>}</div>
-        <div className="home-editable-links"><Link className="active" to="/">Inicio</Link>{shownPage.navLinks.map((item, index) => <EditableLink key={`${item.label}-${index}`} to={item.to}>{item.label}</EditableLink>)}</div>
-        <div className="home-karaoke-link"><a href={shownPage.karaokeUrl} target="_blank" rel="noreferrer">American Karaoke</a>{user?.role === 'admin' && <button type="button" className={editing ? 'active' : ''} onClick={editing ? savePage : startEditing}>{editing ? <><FiSave /> Guardar</> : <><FiEdit3 /> Modo editar</>}</button>}</div>
-      </nav>
-    </section>
-
+  return <main className="bookstore-home redesigned-home" style={contentStyle}>
     {notice && <div className="home-save-notice" role="status">{notice}</div>}
-    <section className="home-cover-section" style={contentStyle}>
+    {user?.role === 'admin' && <div className="home-admin-toolbar"><button type="button" className={editing ? 'active' : ''} onClick={editing ? savePage : startEditing}>{editing ? <><FiSave /> Guardar cambios</> : <><FiEdit3 /> Editar contenido del inicio</>}</button></div>}
+    <section className="home-cover-section">
       <div className="home-cover-grid">
-        {shownPage.cards.map((card, index) => editing ? <EditableCard key={`edit-${index}`} card={card} index={index} setDraft={setDraft} /> : <EditableLink key={`${card.label}-${index}`} className="home-cover-card" to={card.to}>{card.image ? <img src={card.image} alt={card.label} loading="lazy" /> : <div className="home-cover-missing"><FiImage /><small>Sin carátula</small></div>}<span>{card.label}</span></EditableLink>)}
+        {shownPage.cards.map((card, index) => editing ? <EditableCard key={`edit-${index}`} card={card} index={index} setDraft={setDraft} /> : <EditableLink key={`${card.label}-${index}`} className="home-cover-card" to={card.to}>{card.image ? <img src={card.image} alt={card.label} loading="lazy" /> : <div className="home-cover-image-empty" aria-label={`Sin portada para ${card.label}`} />}</EditableLink>)}
         {editing && <button type="button" className="add-home-cover" onClick={addCard}><FiPlus /><strong>Agregar cuadro</strong><span>Puedes seguir agregando los que necesites.</span></button>}
       </div>
       {!shownPage.cards.length && !editing && <div className="home-empty-covers">Aún no hay carátulas en la página de inicio.</div>}

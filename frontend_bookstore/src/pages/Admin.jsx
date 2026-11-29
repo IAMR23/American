@@ -3,9 +3,10 @@ import { FiClipboard, FiEdit2, FiImage, FiPower, FiSave, FiX } from 'react-icons
 import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import PasswordField from '../components/PasswordField.jsx';
 import { api, assetUrl, isPrivateDropboxPreview } from '../lib/api.js';
+import { createGalleryId, readGalleryItems, writeGalleryItems } from '../lib/gallery.js';
 
-const sections = ['books', 'genres', 'home', 'users', 'backgrounds'];
-const labels = { books: 'Libros', genres: 'Géneros', home: 'Inicio', users: 'Usuarios', backgrounds: 'Fondos' };
+const sections = ['books', 'genres', 'home', 'gallery', 'users', 'backgrounds'];
+const labels = { books: 'Libros', genres: 'Géneros', home: 'Inicio', gallery: 'Galería otros', users: 'Usuarios', backgrounds: 'Fondos' };
 const emptyFilters = { q: '', author: '', category: '', classification: '' };
 
 function AdminBookCover({ book }) {
@@ -168,6 +169,16 @@ function BackgroundForm({ onSubmit, imageFile, setImageFile }) {
   </form>;
 }
 
+function GalleryForm({ onSubmit, initial, onCancel }) {
+  return <form className="admin-form admin-form-fields gallery-admin-form" onSubmit={onSubmit}>
+    <div className="form-heading"><h3>{initial ? 'Editar publicación' : 'Nueva publicación'}</h3><p>Esta publicación aparecerá en la sección “Otros” del catálogo.</p></div>
+    <label>Título<input name="title" required maxLength="160" defaultValue={initial?.title || ''} /></label>
+    <label>Botón<select name="buttonStyle" defaultValue={initial?.buttonStyle || 'red'}><option value="red">Rojo</option><option value="blue">Azul</option><option value="gold">Dorado</option><option value="green">Verde</option><option value="silver">Plateado</option></select></label>
+    <label className="wide">URL Media <small>Opcional</small><input name="mediaUrl" type="url" placeholder="https://ejemplo.com/contenido" defaultValue={initial?.mediaUrl || ''} /></label>
+    <div className="form-actions wide"><button type="submit"><FiSave aria-hidden="true" /> {initial ? 'Actualizar' : 'Crear publicación'}</button>{initial && <button type="button" className="secondary" onClick={onCancel}><FiX aria-hidden="true" /> Cancelar</button>}</div>
+  </form>;
+}
+
 export default function Admin({ initialSection = 'books', standalone = false }) {
   const [section, setSection] = useState(initialSection);
   const [data, setData] = useState([]);
@@ -190,6 +201,12 @@ export default function Admin({ initialSection = 'books', standalone = false }) 
   async function load() {
     setLoading(true);
     try {
+      if (section === 'gallery') {
+        const items = readGalleryItems();
+        setData(items);
+        setPagination({ page: 1, limit: Math.max(items.length, 10), total: items.length, totalPages: 1 });
+        return;
+      }
       const params = new URLSearchParams({ page: String(page), limit: '10' });
       if (['books', 'genres', 'users'].includes(section) && filters.q) params.set('q', filters.q);
       if (section === 'books') {
@@ -265,7 +282,21 @@ export default function Admin({ initialSection = 'books', standalone = false }) 
   async function save(event, target = editing) {
     event.preventDefault(); setMessage('');
     const form = event.currentTarget;
+    let createdBackgroundSelected = false;
     try {
+      if (section === 'gallery') {
+        const body = Object.fromEntries(new FormData(form));
+        const currentItems = readGalleryItems();
+        const now = new Date().toISOString();
+        const nextItems = target
+          ? currentItems.map((item) => item._id === target._id ? { ...item, ...body, updatedAt: now } : item)
+          : [{ _id: createGalleryId(), ...body, createdAt: now, updatedAt: now }, ...currentItems];
+        writeGalleryItems(nextItems);
+        form.reset(); setEditing(null); setFormVersion((current) => current + 1);
+        setMessage(target ? 'Publicación actualizada correctamente.' : 'Publicación creada correctamente.');
+        await load();
+        return;
+      }
       const method = target ? 'PATCH' : 'POST';
       const resource = section;
       const endpoint = target ? `/admin/${resource}/${target._id}` : `/admin/${resource}`;
@@ -273,7 +304,13 @@ export default function Admin({ initialSection = 'books', standalone = false }) 
         const body = new FormData(form);
         if (!backgroundFile) throw new Error('Selecciona o pega una imagen para el fondo.');
         body.set('image', backgroundFile, backgroundFile.name || `fondo-${Date.now()}.png`);
-        await api(endpoint, { method, body });
+        const result = await api(endpoint, { method, body });
+        const createdBackgroundId = result?.item?._id || result?.background?._id || result?._id;
+        if (!target && createdBackgroundId) {
+          await api(`/admin/backgrounds/${createdBackgroundId}/select`, { method: 'PUT', body: { role: 'primary' } });
+          createdBackgroundSelected = true;
+          window.dispatchEvent(new Event('bookstore:background-updated'));
+        }
       } else {
         const body = Object.fromEntries(new FormData(form));
         if (resource === 'books' && isPrivateDropboxPreview(body.imageUrl)) throw new Error('El enlace de previews.dropbox.com es privado. En Dropbox selecciona Compartir → Copiar enlace y pega ese enlace público.');
@@ -283,7 +320,7 @@ export default function Admin({ initialSection = 'books', standalone = false }) 
         await api(endpoint, { method, body });
       }
       const wasEditing = Boolean(target);
-      form.reset(); setEditing(null); setBackgroundFile(null); setFormVersion((current) => current + 1); setMessage(wasEditing ? 'Registro actualizado correctamente.' : 'Registro creado correctamente.'); await load();
+      form.reset(); setEditing(null); setBackgroundFile(null); setFormVersion((current) => current + 1); setMessage(createdBackgroundSelected ? 'Fondo subido y aplicado al inicio correctamente.' : wasEditing ? 'Registro actualizado correctamente.' : 'Registro creado correctamente.'); await load();
     } catch (error) { setMessage(error.message); }
   }
 
@@ -298,7 +335,8 @@ export default function Admin({ initialSection = 'books', standalone = false }) 
     setDeleting(true);
     try {
       const id = pendingDelete._id;
-      if (section === 'users') await api(`/admin/users/${id}`, { method: 'PATCH', body: { status: 'deleted' } });
+      if (section === 'gallery') writeGalleryItems(readGalleryItems().filter((item) => item._id !== id));
+      else if (section === 'users') await api(`/admin/users/${id}`, { method: 'PATCH', body: { status: 'deleted' } });
       else await api(`/admin/${section}/${id}`, { method: 'DELETE' });
       setPendingDelete(null);
       setMessage('Registro eliminado correctamente.');
@@ -312,6 +350,7 @@ export default function Admin({ initialSection = 'books', standalone = false }) 
       await api(`/admin/backgrounds/${id}/select`, { method: 'PUT', body: { role } });
       if (role === 'secondary') setSecondaryBackgroundId(String(id));
       else setActiveBackgroundId(String(id));
+      window.dispatchEvent(new Event('bookstore:background-updated'));
       setMessage(role === 'secondary' ? 'Fondo secundario actualizado.' : 'Fondo principal actualizado.');
     } catch (error) { setMessage(error.message); }
   }
@@ -331,6 +370,7 @@ export default function Admin({ initialSection = 'books', standalone = false }) 
       const categoryName = item.category || item.genres?.map((genre) => genre.name).join(', ');
       return [authorName, categoryName, item.classification].filter(Boolean).join(' · ');
     }
+    if (section === 'gallery') return item.mediaUrl || 'Sin URL multimedia';
     if (item.email) return `${item.username ? `@${item.username} · ` : ''}${item.email}`;
     return item.book?.title || item.status || item.content || item.review || (item.active ? 'Activo' : 'Inactivo');
   }
@@ -345,6 +385,7 @@ export default function Admin({ initialSection = 'books', standalone = false }) 
       {section === 'home' && <HomeGenresForm genres={data} selected={homeGenreIds} onChange={setHomeGenreIds} onSubmit={saveHomeConfig} loading={loading} />}
       {section === 'users' && <UserForm onSubmit={(event) => save(event, null)} />}
       {section === 'backgrounds' && <BackgroundForm key={`background-${formVersion}`} imageFile={backgroundFile} setImageFile={setBackgroundFile} onSubmit={(event) => save(event, null)} />}
+      {section === 'gallery' && <GalleryForm key={`gallery-${formVersion}`} onSubmit={(event) => save(event, null)} />}
 
       {section !== 'home' && <><div className="admin-list-heading"><h3>Registros existentes</h3>{loading && <span>Cargando…</span>}</div>
       {['books', 'genres'].includes(section) && <div className="admin-list-filters">
@@ -352,13 +393,14 @@ export default function Admin({ initialSection = 'books', standalone = false }) 
         {section === 'books' && <><label>Autor<input value={filterDraft.author} onChange={(event) => setFilterDraft((current) => ({ ...current, author: event.target.value }))} placeholder="Nombre del autor" /></label><label>Género<input value={filterDraft.category} onChange={(event) => setFilterDraft((current) => ({ ...current, category: event.target.value }))} placeholder="Nombre del género" /></label><label>Clasificación<select value={filterDraft.classification} onChange={(event) => setFilterDraft((current) => ({ ...current, classification: event.target.value }))}><option value="">Todas</option><option value="letras">Letras</option><option value="imagenes">Imágenes</option><option value="revistas">Revistas</option><option value="audio-sonido">Audio y Sonido</option></select></label></>}
         <div className="filter-debounce-status"><span>Los resultados se actualizan automáticamente al escribir.</span><button type="button" className="secondary" onClick={clearFilters}>Limpiar filtros</button></div>
       </div>}
-      <div className={`admin-list ${section === 'books' ? 'book-admin-grid' : section === 'genres' ? 'genre-card-grid' : ''}`}>{!loading && !data.length && <div className="empty">No hay registros en esta sección.</div>}{data.map((item) => section === 'books' ? <article className="admin-book-card" key={item._id}>
+      <div className={`admin-list ${section === 'books' ? 'book-admin-grid' : section === 'genres' ? 'genre-card-grid' : section === 'gallery' ? 'gallery-admin-list' : ''}`}>{!loading && !data.length && <div className="empty">No hay registros en esta sección.</div>}{data.map((item) => section === 'books' ? <article className="admin-book-card" key={item._id}>
         <AdminBookCover book={item} />
         <div className="admin-book-card-copy"><strong>{item.title || 'Libro sin título'}</strong><small>{itemDetails(item)}</small><span>{item.classification || 'Sin clasificación'}</span></div>
         <div className="row-actions"><button type="button" onClick={() => startEditing(item)}><FiEdit2 aria-hidden="true" /> Editar</button><button type="button" className="danger" onClick={() => setPendingDelete(item)}>Eliminar</button></div>
       </article> : <article className={section === 'genres' ? `genre-card ${item.active ? 'active' : 'inactive'}` : ''} key={item._id}>
-        <div className="admin-record-summary">{section === 'backgrounds' && item.image?.thumbnail && <img className="background-record-preview" src={item.image.thumbnail} alt={`Vista previa de ${item.name}`} />}<div><strong>{item.title || item.name || item.user?.name || 'Registro'}</strong><small>{section === 'backgrounds' ? [String(item._id) === activeBackgroundId && 'Principal', String(item._id) === secondaryBackgroundId && 'Secundario'].filter(Boolean).join(' · ') || 'Disponible para seleccionar' : itemDetails(item)}</small></div></div>
+        <div className="admin-record-summary">{section === 'backgrounds' && item.image?.thumbnail && <img className="background-record-preview" src={item.image.thumbnail} alt={`Vista previa de ${item.name}`} />}{section === 'gallery' && <span className={`gallery-button-preview is-${item.buttonStyle || 'red'}`}>{item.title}</span>}<div><strong>{item.title || item.name || item.user?.name || 'Registro'}</strong><small>{section === 'backgrounds' ? [String(item._id) === activeBackgroundId && 'Principal', String(item._id) === secondaryBackgroundId && 'Secundario'].filter(Boolean).join(' · ') || 'Disponible para seleccionar' : itemDetails(item)}</small></div></div>
         <div className="row-actions">
+          {section === 'gallery' && <button type="button" onClick={() => startEditing(item)}><FiEdit2 aria-hidden="true" /> Editar</button>}
           {section === 'genres' && <><button type="button" className="icon-action edit" onClick={() => startEditing(item)} aria-label={`Editar ${item.name}`} title="Editar"><FiEdit2 aria-hidden="true" /></button><button type="button" className="icon-action status" onClick={() => updateItem(item._id, { active: !item.active })} aria-label={`${item.active ? 'Desactivar' : 'Activar'} ${item.name}`} title={item.active ? 'Desactivar' : 'Activar'}><FiPower aria-hidden="true" /></button></>}
           {section === 'users' && <><label>Rol<select value={item.role} onChange={(event) => updateItem(item._id, { role: event.target.value })}><option value="user">Usuario</option><option value="admin">Administrador</option></select></label><label>Estado<select value={item.status} onChange={(event) => updateItem(item._id, { status: event.target.value })}><option value="active">Activo</option><option value="suspended">Suspendido</option><option value="deleted">Eliminado</option></select></label></>}
           {section === 'backgrounds' && <><button type="button" className={String(item._id) === activeBackgroundId ? 'active-background' : ''} disabled={String(item._id) === activeBackgroundId} onClick={() => selectBackground(item._id, 'primary')}>{String(item._id) === activeBackgroundId ? 'Principal activo' : 'Usar como principal'}</button><button type="button" className={String(item._id) === secondaryBackgroundId ? 'active-background' : ''} disabled={String(item._id) === secondaryBackgroundId} onClick={() => selectBackground(item._id, 'secondary')}>{String(item._id) === secondaryBackgroundId ? 'Secundario activo' : 'Usar como secundario'}</button></>}
@@ -367,7 +409,7 @@ export default function Admin({ initialSection = 'books', standalone = false }) 
       </article>)}</div>
       {pagination.totalPages > 1 && <nav className="admin-pagination" aria-label="Paginación de registros"><button type="button" disabled={page <= 1 || loading} onClick={() => setPage((current) => current - 1)}>Anterior</button><span>Página {page} de {pagination.totalPages}</span><button type="button" disabled={page >= pagination.totalPages || loading} onClick={() => setPage((current) => current + 1)}>Siguiente</button></nav>}</>}
     </section>
-    {editing && ['books', 'genres'].includes(section) && <div className="admin-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) cancelEditing(); }}><section className="admin-modal" role="dialog" aria-modal="true" aria-label={`Editar ${editing.title || editing.name}`}><button type="button" className="admin-modal-close" onClick={cancelEditing} aria-label="Cerrar modal" autoFocus><FiX aria-hidden="true" /></button>{section === 'books' && <BookForm key={`edit-${formVersion}`} categories={categories} onSubmit={save} initial={editing} onCancel={cancelEditing} />}{section === 'genres' && <GenreForm key={`edit-${formVersion}`} onSubmit={save} initial={editing} onCancel={cancelEditing} />}</section></div>}
+    {editing && ['books', 'genres', 'gallery'].includes(section) && <div className="admin-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) cancelEditing(); }}><section className="admin-modal" role="dialog" aria-modal="true" aria-label={`Editar ${editing.title || editing.name}`}><button type="button" className="admin-modal-close" onClick={cancelEditing} aria-label="Cerrar modal" autoFocus><FiX aria-hidden="true" /></button>{section === 'books' && <BookForm key={`edit-${formVersion}`} categories={categories} onSubmit={save} initial={editing} onCancel={cancelEditing} />}{section === 'genres' && <GenreForm key={`edit-${formVersion}`} onSubmit={save} initial={editing} onCancel={cancelEditing} />}{section === 'gallery' && <GalleryForm key={`edit-${formVersion}`} onSubmit={save} initial={editing} onCancel={cancelEditing} />}</section></div>}
     <ConfirmDialog open={Boolean(pendingDelete)} itemName={pendingDelete?.title || pendingDelete?.name || pendingDelete?.user?.name || pendingDelete?.content || pendingDelete?.review || 'Registro seleccionado'} busy={deleting} onCancel={() => setPendingDelete(null)} onConfirm={confirmRemove} />
   </main>;
 }
