@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { FiArrowLeft, FiEdit3, FiImage, FiSave } from 'react-icons/fi';
 import { Link, useParams } from 'react-router-dom';
+import ClipboardImageButton from '../components/ClipboardImageButton.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { api, assetUrl } from '../lib/api.js';
 import { convertImageToWebp } from '../lib/images.js';
@@ -87,7 +88,7 @@ function EditableGenreBook({ book, genreName, selected = false, onSelect, onSave
 
   return <form className={`genre-edit-card genre-book-editor is-selected ${saving ? 'is-uploading' : ''}`} onSubmit={saveBook}>
     <div className="genre-edit-preview">{preview || currentCover ? <img src={preview || assetUrl(currentCover)} alt={`Portada de ${book?.title || 'nuevo libro'}`} /> : <div><FiImage aria-hidden="true" /><span>Sin portada</span></div>}</div>
-    <label className="genre-cover-upload"><span>{coverFile ? 'Imagen seleccionada' : currentCover ? 'Cambiar imagen' : 'Subir imagen'}</span><input type="file" accept="image/png,image/jpeg,image/webp,image/avif" required={!currentCover} disabled={saving} onChange={(event) => setCoverFile(event.target.files?.[0] || null)} /></label>
+    <div className="image-source-actions"><label className="genre-cover-upload"><span>{coverFile ? 'Imagen seleccionada' : currentCover ? 'Cambiar imagen' : 'Subir imagen'}</span><input type="file" accept="image/png,image/jpeg,image/webp,image/avif" required={!currentCover && !coverFile} disabled={saving} onChange={(event) => setCoverFile(event.target.files?.[0] || null)} /></label><ClipboardImageButton onImage={setCoverFile} disabled={saving} /></div>
     <div className="genre-edit-fields">
       <label>Título<input name="title" required maxLength="250" defaultValue={book?.title || ''} disabled={saving} /></label>
       <label>Autor<input name="author" required maxLength="200" defaultValue={book?.author || book?.authors?.map((author) => author.name).join(', ') || ''} disabled={saving} /></label>
@@ -158,9 +159,7 @@ export default function GenreCatalog() {
     setNotice(message);
   }
 
-  async function uploadTitleImage(event) {
-    const file = event.target.files?.[0];
-    event.target.value = '';
+  async function uploadTitleImageFile(file) {
     if (!file) return;
     setTitleImageUploading(true);
     setTitleImageError('');
@@ -185,6 +184,12 @@ export default function GenreCatalog() {
     }
   }
 
+  function uploadTitleImage(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    return uploadTitleImageFile(file);
+  }
+
   function updateTitleImageScale(axis, value) {
     const nextValue = Math.min(160, Math.max(40, Number(value) || 100));
     setTitleImageScale((current) => {
@@ -203,7 +208,7 @@ export default function GenreCatalog() {
       <div className={`genre-title ${titleImage ? 'has-image' : ''}`}>
         {titleImage ? <><img src={assetUrl(titleImage)} alt={`Libros ${genreName}`} style={{ transform: `scaleX(${titleImageScale.horizontal / 100}) scaleY(${titleImageScale.vertical / 100})`, marginBlock: `${Math.max(0, titleImageScale.vertical - 100) * .75}px` }} /><h2 className="visually-hidden">Libros {genreName}</h2></> : <h2>Libros {genreName}</h2>}
         {editing && titleImage && <div className="genre-title-size"><label><span>Escala horizontal <strong>{titleImageScale.horizontal}%</strong></span><input type="range" min="40" max="160" step="5" value={titleImageScale.horizontal} onChange={(event) => updateTitleImageScale('horizontal', event.target.value)} /></label><label><span>Escala vertical <strong>{titleImageScale.vertical}%</strong></span><input type="range" min="40" max="160" step="5" value={titleImageScale.vertical} onChange={(event) => updateTitleImageScale('vertical', event.target.value)} /></label></div>}
-        {editing && <label className={`genre-title-upload ${titleImageUploading ? 'is-uploading' : ''}`}><FiImage aria-hidden="true" /><span>{titleImageUploading ? 'Convirtiendo a WebP y subiendo…' : titleImage ? 'Cambiar imagen del título' : 'Subir imagen para el título'}</span><input type="file" accept="image/png,image/jpeg,image/webp,image/avif" disabled={titleImageUploading} onChange={uploadTitleImage} /></label>}
+        {editing && <div className="image-source-actions"><label className={`genre-title-upload ${titleImageUploading ? 'is-uploading' : ''}`}><FiImage aria-hidden="true" /><span>{titleImageUploading ? 'Convirtiendo a WebP y subiendo…' : titleImage ? 'Cambiar imagen del título' : 'Subir imagen para el título'}</span><input type="file" accept="image/png,image/jpeg,image/webp,image/avif" disabled={titleImageUploading} onChange={uploadTitleImage} /></label><ClipboardImageButton onImage={uploadTitleImageFile} disabled={titleImageUploading} /></div>}
         {titleImageError && <small className="genre-upload-error" role="alert">{titleImageError}</small>}
       </div>
       {notice && <p className="genre-edit-notice" role="status">{notice}</p>}

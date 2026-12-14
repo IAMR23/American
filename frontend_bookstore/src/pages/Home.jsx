@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FiEdit3, FiImage, FiPlus, FiSave, FiTrash2 } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
+import ClipboardImageButton from '../components/ClipboardImageButton.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { api, assetUrl } from '../lib/api.js';
 import { convertImageToWebp } from '../lib/images.js';
@@ -36,9 +37,7 @@ function EditableCard({ card, index, setDraft }) {
   const updateRoute = (value) => update('to', `/generos/${value.replace(/^\/?generos\//, '').replace(/^\/+/, '')}`);
   const remove = () => setDraft((current) => ({ ...current, cards: current.cards.filter((_, itemIndex) => itemIndex !== index) }));
 
-  async function uploadImage(event) {
-    const file = event.target.files?.[0];
-    event.target.value = '';
+  async function uploadImageFile(file) {
     if (!file) return;
     setUploading(true);
     setUploadError('');
@@ -59,9 +58,15 @@ function EditableCard({ card, index, setDraft }) {
     }
   }
 
+  function uploadImage(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    return uploadImageFile(file);
+  }
+
   return <article className="home-cover-card is-editing">
     <div className="home-cover-preview">{card.image ? <img src={card.image} alt="" /> : <FiImage />}</div>
-    <div className="home-cover-fields"><label className={`home-cover-upload ${uploading ? 'is-uploading' : ''}`}><span>{uploading ? 'Convirtiendo y subiendo…' : 'Subir imagen'}</span><input type="file" accept="image/png,image/jpeg,image/webp,image/avif" disabled={uploading} onChange={uploadImage} /></label>{uploadError && <small className="home-cover-upload-error" role="alert">{uploadError}</small>}<label><span>Ruta</span><div className="genre-route-field"><strong>/generos/</strong><input value={routeSuffix} onChange={(event) => updateRoute(event.target.value)} placeholder="aventura" /></div></label><button className="remove-cover" type="button" onClick={remove} disabled={uploading}><FiTrash2 /> Eliminar cuadro</button></div>
+    <div className="home-cover-fields"><div className="image-source-actions"><label className={`home-cover-upload ${uploading ? 'is-uploading' : ''}`}><span>{uploading ? 'Convirtiendo y subiendo…' : 'Subir imagen'}</span><input type="file" accept="image/png,image/jpeg,image/webp,image/avif" disabled={uploading} onChange={uploadImage} /></label><ClipboardImageButton onImage={uploadImageFile} disabled={uploading} /></div>{uploadError && <small className="home-cover-upload-error" role="alert">{uploadError}</small>}<label><span>Ruta</span><div className="genre-route-field"><strong>/generos/</strong><input value={routeSuffix} onChange={(event) => updateRoute(event.target.value)} placeholder="aventura" /></div></label><button className="remove-cover" type="button" onClick={remove} disabled={uploading}><FiTrash2 /> Eliminar cuadro</button></div>
   </article>;
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { FiClipboard, FiEdit2, FiImage, FiPower, FiSave, FiX } from 'react-icons/fi';
+import ClipboardImageButton from '../components/ClipboardImageButton.jsx';
 import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import PasswordField from '../components/PasswordField.jsx';
 import { api, assetUrl, isPrivateDropboxPreview } from '../lib/api.js';
@@ -161,7 +162,10 @@ function BackgroundForm({ onSubmit, imageFile, setImageFile }) {
   return <form className="admin-form admin-form-fields" onSubmit={onSubmit}>
     <div className="form-heading"><h3>Nuevo fondo</h3><p>La imagen se convertirá a WebP y se optimizará automáticamente.</p></div>
     <label>Nombre del fondo<input name="name" required maxLength="150" /></label>
-    <label>Imagen <small>Selecciona un archivo o pega una imagen con Ctrl+V</small><input ref={imageInputRef} name="image" type="file" accept="image/png,image/jpeg,image/webp,image/avif" onChange={(event) => setImageFile(event.target.files?.[0] ?? null)} /></label>
+    <div className="image-source-actions wide">
+      <label>Imagen <small>Selecciona un archivo</small><input ref={imageInputRef} name="image" type="file" accept="image/png,image/jpeg,image/webp,image/avif" onChange={(event) => setImageFile(event.target.files?.[0] ?? null)} /></label>
+      <ClipboardImageButton onImage={setImageFile} />
+    </div>
     <div className={`cover-paste-zone background-paste-zone wide ${preview ? 'has-image' : ''}`} tabIndex="0" role="button" aria-label="Pega aquí el fondo desde el portapapeles">
       {preview ? <><img src={preview} alt="Previsualización del fondo" /><div><strong>Fondo listo para subir</strong><span>{imageFile.name || 'Imagen pegada desde el portapapeles'}</span></div><button type="button" onClick={() => { setImageFile(null); if (imageInputRef.current) imageInputRef.current.value = ''; }} aria-label="Quitar fondo"><FiX aria-hidden="true" /></button></> : <><FiClipboard aria-hidden="true" /><div><strong>Pega el fondo aquí</strong><span>Copia una imagen y presiona Ctrl+V para previsualizarla</span></div></>}
     </div>
