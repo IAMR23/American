@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { FiChevronLeft, FiChevronRight } from 'react-icons/fi';
-import { NavLink } from 'react-router-dom';
+import { FiChevronDown, FiChevronLeft, FiChevronRight, FiEdit3 } from 'react-icons/fi';
+import { createPortal } from 'react-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { api } from '../lib/api.js';
+import { ensureDefaultHomeLink } from '../lib/navigation.js';
 import WelcomePanel from './WelcomePanel.jsx';
 import './Banner.css';
 
@@ -18,19 +20,70 @@ function readSavedNavigation() {
   try {
     const saved = JSON.parse(localStorage.getItem(HOME_STORAGE_KEY));
     if (!saved || !Array.isArray(saved.navLinks)) return null;
-    return { navLinks: saved.navLinks };
+    return { navLinks: ensureDefaultHomeLink(saved.navLinks) };
   } catch {
     return null;
   }
 }
 
-function BannerFooterLink({ to, children }) {
-  if (/^(https?:)?\/\//i.test(to)) return <a href={to} target="_blank" rel="noreferrer">{children}</a>;
-  return <NavLink to={to || '/'}>{children}</NavLink>;
+function BannerFooterLink({ to, children, onClick }) {
+  if (/^(https?:)?\/\//i.test(to)) return <a href={to} target="_blank" rel="noreferrer" onClick={onClick}>{children}</a>;
+  return <NavLink to={to || '/'} onClick={onClick}>{children}</NavLink>;
+}
+
+function NavigationDropdownItem({ item, onNavigate, depth = 0 }) {
+  const children = Array.isArray(item.children) ? item.children : [];
+  const [expanded, setExpanded] = useState(false);
+
+  return <div className={`banner-navigation-dropdown-item depth-${depth}`}>
+    <div className="banner-navigation-dropdown-row">
+      <BannerFooterLink to={item.to} onClick={onNavigate}>{item.label}</BannerFooterLink>
+      {!!children.length && <button type="button" className={expanded ? 'expanded' : ''} onClick={() => setExpanded((current) => !current)} aria-expanded={expanded} aria-label={`${expanded ? 'Ocultar' : 'Mostrar'} apartados de ${item.label}`}><FiChevronDown aria-hidden="true" /></button>}
+    </div>
+    {!!children.length && expanded && <div className="banner-navigation-dropdown-children">{children.map((child, index) => <NavigationDropdownItem item={child} onNavigate={onNavigate} depth={depth + 1} key={`${child.label}-${index}`} />)}</div>}
+  </div>;
+}
+
+function NavigationItem({ item }) {
+  const children = Array.isArray(item.children) ? item.children : [];
+  const [expanded, setExpanded] = useState(false);
+  const [dropdownPosition, setDropdownPosition] = useState({ top: 0, left: 12 });
+  const rowRef = useRef(null);
+
+  const updateDropdownPosition = () => {
+    const bounds = rowRef.current?.getBoundingClientRect();
+    if (!bounds) return;
+    setDropdownPosition({ top: bounds.bottom + 8, left: Math.max(12, Math.min(bounds.left, window.innerWidth - 332)) });
+  };
+
+  useEffect(() => {
+    if (!expanded) return undefined;
+    updateDropdownPosition();
+    window.addEventListener('resize', updateDropdownPosition);
+    window.addEventListener('scroll', updateDropdownPosition, true);
+    return () => {
+      window.removeEventListener('resize', updateDropdownPosition);
+      window.removeEventListener('scroll', updateDropdownPosition, true);
+    };
+  }, [expanded]);
+
+  function toggleDropdown() {
+    if (!expanded) updateDropdownPosition();
+    setExpanded((current) => !current);
+  }
+
+  return <div className="banner-navigation-item">
+    <div className="banner-navigation-row" ref={rowRef}>
+      <BannerFooterLink to={item.to}>{item.label}</BannerFooterLink>
+      {!!children.length && <button type="button" className={expanded ? 'expanded' : ''} onClick={toggleDropdown} aria-expanded={expanded} aria-label={`${expanded ? 'Ocultar' : 'Mostrar'} apartados de ${item.label}`}><FiChevronDown aria-hidden="true" /></button>}
+    </div>
+    {!!children.length && expanded && createPortal(<div className="banner-navigation-dropdown" style={dropdownPosition}>{children.map((child, index) => <NavigationDropdownItem item={child} onNavigate={() => setExpanded(false)} key={`${child.label}-${index}`} />)}</div>, document.body)}
+  </div>;
 }
 
 export default function Banner() {
   const { user, logout } = useAuth();
+  const location = useLocation();
   const [backgroundImage, setBackgroundImage] = useState('');
   const [homeNavigation, setHomeNavigation] = useState(() => readSavedNavigation() || { navLinks: [] });
   const navigationTrackRef = useRef(null);
@@ -56,6 +109,25 @@ export default function Banner() {
   }, []);
 
   useEffect(() => {
+    const track = navigationTrackRef.current;
+    if (!track) return undefined;
+    const updateArrows = () => setNavigationScroll({
+      previous: track.scrollLeft > 4,
+      next: track.scrollLeft + track.clientWidth < track.scrollWidth - 4,
+    });
+    updateArrows();
+    track.addEventListener('scroll', updateArrows, { passive: true });
+    const observer = new ResizeObserver(updateArrows);
+    observer.observe(track);
+    return () => {
+      track.removeEventListener('scroll', updateArrows);
+      observer.disconnect();
+    };
+  }, [homeNavigation.navLinks, user?.role]);
+
+  const scrollNavigation = (direction) => navigationTrackRef.current?.scrollBy({ left: direction * navigationTrackRef.current.clientWidth * .7, behavior: 'smooth' });
+
+  useEffect(() => {
     let active = true;
     const loadNavigation = (event) => {
       if (event?.detail?.navLinks) {
@@ -72,7 +144,7 @@ export default function Banner() {
           if (!active) return;
           setHomeNavigation((current) => ({
             ...current,
-            navLinks: (genreData.items || []).slice(0, 8).map((genre) => ({ label: genre.name, to: `/generos/${genre.slug}` })),
+            navLinks: ensureDefaultHomeLink((genreData.items || []).slice(0, 8).map((genre) => ({ label: genre.name, to: `/generos/${genre.slug}` }))),
           }));
         })
         .catch(() => {});
@@ -84,25 +156,6 @@ export default function Banner() {
       window.removeEventListener('bookstore:home-navigation-updated', loadNavigation);
     };
   }, []);
-
-  useEffect(() => {
-    const track = navigationTrackRef.current;
-    if (!track) return undefined;
-    const updateArrows = () => setNavigationScroll({
-      previous: track.scrollLeft > 4,
-      next: track.scrollLeft + track.clientWidth < track.scrollWidth - 4,
-    });
-    updateArrows();
-    track.addEventListener('scroll', updateArrows, { passive: true });
-    const observer = new ResizeObserver(updateArrows);
-    observer.observe(track);
-    return () => {
-      track.removeEventListener('scroll', updateArrows);
-      observer.disconnect();
-    };
-  }, [homeNavigation.navLinks]);
-
-  const scrollNavigation = (direction) => navigationTrackRef.current?.scrollBy({ left: direction * navigationTrackRef.current.clientWidth * .7, behavior: 'smooth' });
 
   const style = backgroundImage ? { backgroundImage: `url(${backgroundImage})` } : undefined;
 
@@ -116,10 +169,10 @@ export default function Banner() {
       <WelcomePanel />
     </nav>
     <nav className="banner-footer-nav" aria-label="Secciones principales">
-      <NavLink to="/" end>Inicio</NavLink>
       <button className="banner-nav-arrow" type="button" onClick={() => scrollNavigation(-1)} disabled={!navigationScroll.previous} aria-label="Ver enlaces anteriores"><FiChevronLeft aria-hidden="true" /></button>
       <div className="banner-footer-track" ref={navigationTrackRef}>
-        {homeNavigation.navLinks.map((item, index) => <BannerFooterLink to={item.to} key={`${item.label}-${index}`}>{item.label}</BannerFooterLink>)}
+        {homeNavigation.navLinks.map((item, index) => <NavigationItem item={item} key={`${item.label}-${index}`} />)}
+        {user?.role === 'admin' && location.pathname === '/' && <button className="banner-edit-navigation" type="button" onClick={() => window.dispatchEvent(new Event('bookstore:edit-home-navigation'))}><FiEdit3 aria-hidden="true" /> Editar palabras</button>}
       </div>
       <button className="banner-nav-arrow" type="button" onClick={() => scrollNavigation(1)} disabled={!navigationScroll.next} aria-label="Ver más enlaces"><FiChevronRight aria-hidden="true" /></button>
     </nav>

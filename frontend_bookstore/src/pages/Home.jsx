@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { FiEdit3, FiImage, FiPlus, FiSave, FiTrash2 } from 'react-icons/fi';
+import { FiArrowDown, FiArrowUp, FiImage, FiMenu, FiPlus, FiSave, FiTrash2, FiX } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
 import ClipboardImageButton from '../components/ClipboardImageButton.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { api, assetUrl } from '../lib/api.js';
 import { convertImageToWebp } from '../lib/images.js';
+import { ensureDefaultHomeLink } from '../lib/navigation.js';
 import './Home.css';
 
 const STORAGE_KEY = 'book-store-home-page-v1';
@@ -17,7 +18,7 @@ function readSavedPage() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
     return saved && Array.isArray(saved.navLinks) && Array.isArray(saved.cards)
-      ? { ...saved, karaokeUrl: saved.karaokeUrl || 'https://www.american-karaoke.com/' }
+      ? { ...saved, karaokeUrl: saved.karaokeUrl || 'https://www.american-karaoke.com/', navLinks: ensureDefaultHomeLink(saved.navLinks) }
       : null;
   } catch {
     return null;
@@ -70,6 +71,43 @@ function EditableCard({ card, index, setDraft }) {
   </article>;
 }
 
+function updateNestedItem(items, path, updater) {
+  const [targetIndex, ...rest] = path;
+  return items.map((item, index) => {
+    if (index !== targetIndex) return item;
+    if (!rest.length) return updater(item);
+    return { ...item, children: updateNestedItem(item.children || [], rest, updater) };
+  });
+}
+
+function updateNestedList(items, parentPath, updater) {
+  if (!parentPath.length) return updater(items);
+  return updateNestedItem(items, parentPath, (item) => ({ ...item, children: updater(item.children || []) }));
+}
+
+function cleanNavigation(items = []) {
+  return items
+    .filter((item) => (item.label || '').trim())
+    .map((item) => ({ ...item, label: item.label.trim(), to: (item.to || '').trim() || '/', children: cleanNavigation(item.children || []) }));
+}
+
+function NavigationEditorItem({ item, path, position, total, onUpdate, onAddChild, onRemove, onMove }) {
+  const children = Array.isArray(item.children) ? item.children : [];
+  return <article className="home-navigation-editor-item">
+    <div className="home-navigation-editor-fields">
+      <label><span>Palabra</span><input value={item.label} disabled={item.fixed} onChange={(event) => onUpdate(path, 'label', event.target.value)} placeholder="Aventura" /></label>
+      <label><span>Ruta o enlace</span><input value={item.to || ''} disabled={item.fixed} onChange={(event) => onUpdate(path, 'to', event.target.value)} placeholder="/generos/aventura" /></label>
+    </div>
+    {item.fixed ? <div className="home-navigation-fixed-label">Elemento predeterminado</div> : <div className="home-navigation-editor-actions">
+      <button type="button" onClick={() => onMove(path, -1)} disabled={position === 0 || (path.length === 1 && position === 1)} aria-label={`Subir ${item.label}`}><FiArrowUp /></button>
+      <button type="button" onClick={() => onMove(path, 1)} disabled={position === total - 1} aria-label={`Bajar ${item.label}`}><FiArrowDown /></button>
+      <button type="button" className="add-child" onClick={() => onAddChild(path)}><FiPlus /> Subapartado</button>
+      <button type="button" className="remove-item" onClick={() => onRemove(path)} aria-label={`Eliminar ${item.label}`}><FiTrash2 /></button>
+    </div>}
+    {!!children.length && <div className="home-navigation-editor-children">{children.map((child, index) => <NavigationEditorItem item={child} path={[...path, index]} position={index} total={children.length} onUpdate={onUpdate} onAddChild={onAddChild} onRemove={onRemove} onMove={onMove} key={`${path.join('-')}-${index}`} />)}</div>}
+  </article>;
+}
+
 export default function Home() {
   const { user } = useAuth();
   const [page, setPage] = useState(null);
@@ -88,11 +126,11 @@ export default function Home() {
           heroImage: homeData.background?.image?.detail || homeConfig.background?.image?.detail || '',
           contentBackground: homeData.secondaryBackground?.image?.detail || homeConfig.secondaryBackground?.image?.detail || '',
           karaokeUrl: saved?.karaokeUrl || 'https://www.american-karaoke.com/',
-          navLinks: saved?.navLinks || genres.slice(0, 8).map((genre) => ({ label: genre.name, to: `/generos/${genre.slug}` })),
+          navLinks: ensureDefaultHomeLink(saved?.navLinks || genres.slice(0, 8).map((genre) => ({ label: genre.name, to: `/generos/${genre.slug}` }))),
           cards: saved?.cards || shelves.slice(0, 20).map((shelf) => ({ label: shelf.genre.name, to: `/generos/${shelf.genre.slug}`, image: assetUrl(shelf.books?.[0]?.cover?.detail || shelf.books?.[0]?.cover?.thumbnail || shelf.books?.[0]?.imageUrl || '') }))
         });
       })
-      .catch(() => setPage(saved || { heroImage: '', contentBackground: '', karaokeUrl: 'https://www.american-karaoke.com/', navLinks: [{ label: 'Catálogo', to: '/catalogo' }], cards: [] }));
+      .catch(() => setPage(saved || { heroImage: '', contentBackground: '', karaokeUrl: 'https://www.american-karaoke.com/', navLinks: ensureDefaultHomeLink([{ label: 'Catálogo', to: '/catalogo' }]), cards: [] }));
   }, []);
 
   const shownPage = editing ? draft : page;
@@ -104,8 +142,15 @@ export default function Home() {
     setNotice('');
   }
 
+  useEffect(() => {
+    if (user?.role !== 'admin' || !page) return undefined;
+    const openEditor = () => startEditing();
+    window.addEventListener('bookstore:edit-home-navigation', openEditor);
+    return () => window.removeEventListener('bookstore:edit-home-navigation', openEditor);
+  }, [user?.role, page]);
+
   function savePage() {
-    const cleanPage = { ...draft, navLinks: draft.navLinks.filter((item) => item.label.trim()), cards: draft.cards.filter((item) => item.label.trim()) };
+    const cleanPage = { ...draft, navLinks: ensureDefaultHomeLink(cleanNavigation(draft.navLinks)), cards: draft.cards.filter((item) => item.label.trim()) };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanPage));
     window.dispatchEvent(new CustomEvent('bookstore:home-navigation-updated', { detail: cleanPage }));
     setPage(cleanPage);
@@ -114,31 +159,47 @@ export default function Home() {
     setNotice('Página guardada correctamente.');
   }
 
+  function cancelEditing() {
+    setDraft(null);
+    setEditing(false);
+  }
+
   function addCard() {
     setDraft((current) => ({ ...current, cards: [...current.cards, { label: 'Nueva sección', image: '', to: '/generos/nueva-seccion' }] }));
   }
 
-  function updateNavLink(index, key, value) {
-    setDraft((current) => ({ ...current, navLinks: current.navLinks.map((item, itemIndex) => itemIndex === index ? { ...item, [key]: value } : item) }));
+  function updateNavLink(path, key, value) {
+    setDraft((current) => ({ ...current, navLinks: updateNestedItem(current.navLinks, path, (item) => item.fixed ? item : { ...item, [key]: value }) }));
   }
 
-  function addNavLink() {
-    setDraft((current) => ({ ...current, navLinks: [...current.navLinks, { label: 'Nueva palabra', to: '/' }] }));
+  function addNavLink(parentPath = []) {
+    setDraft((current) => ({ ...current, navLinks: updateNestedList(current.navLinks, parentPath, (items) => [...items, { label: parentPath.length ? 'Nuevo subapartado' : 'Nueva palabra', to: '/', children: [] }]) }));
   }
 
-  function removeNavLink(index) {
-    setDraft((current) => ({ ...current, navLinks: current.navLinks.filter((_, itemIndex) => itemIndex !== index) }));
+  function removeNavLink(path) {
+    const parentPath = path.slice(0, -1);
+    const targetIndex = path[path.length - 1];
+    setDraft((current) => ({ ...current, navLinks: updateNestedList(current.navLinks, parentPath, (items) => items[targetIndex]?.fixed ? items : items.filter((_, index) => index !== targetIndex)) }));
+  }
+
+  function moveNavLink(path, direction) {
+    const parentPath = path.slice(0, -1);
+    const targetIndex = path[path.length - 1];
+    setDraft((current) => ({ ...current, navLinks: updateNestedList(current.navLinks, parentPath, (items) => {
+      const destination = targetIndex + direction;
+      if (destination < 0 || destination >= items.length) return items;
+      if (items[targetIndex]?.fixed || items[destination]?.fixed) return items;
+      const next = [...items];
+      [next[targetIndex], next[destination]] = [next[destination], next[targetIndex]];
+      return next;
+    }) }));
   }
 
   if (!shownPage) return <main className="bookstore-home"><div className="state">Cargando página…</div></main>;
 
   return <main className="bookstore-home redesigned-home" style={contentStyle}>
     {notice && <div className="home-save-notice" role="status">{notice}</div>}
-    {user?.role === 'admin' && <div className="home-admin-toolbar"><button type="button" className={editing ? 'active' : ''} onClick={editing ? savePage : startEditing}>{editing ? <><FiSave /> Guardar cambios</> : <><FiEdit3 /> Editar contenido del inicio</>}</button></div>}
-    {editing && <section className="home-page-editor">
-      <div className="home-editor-nav-title"><div><strong>Palabras de navegación</strong><span>Edita el texto y la ruta o enlace al que debe dirigir.</span></div><button type="button" onClick={addNavLink}><FiPlus /> Agregar palabra</button></div>
-      <div className="home-editor-nav-list">{draft.navLinks.map((item, index) => <div className="home-editor-nav-row" key={`nav-editor-${index}`}><label><span>Palabra</span><input value={item.label} onChange={(event) => updateNavLink(index, 'label', event.target.value)} placeholder="Aventura" /></label><label><span>Ruta o enlace</span><input value={item.to} onChange={(event) => updateNavLink(index, 'to', event.target.value)} placeholder="/generos/aventura" /></label><button type="button" onClick={() => removeNavLink(index)} aria-label={`Quitar ${item.label || 'palabra'}`}><FiTrash2 /></button></div>)}</div>
-    </section>}
+    {editing && <><div className="home-editor-scrim" aria-hidden="true" /><aside className="home-page-editor" aria-label="Editor del menú"><div className="home-navigation-editor-heading"><div><FiMenu /><div><strong>Menú de navegación</strong><span>Organiza palabras y subapartados.</span></div></div><button type="button" onClick={cancelEditing} aria-label="Cerrar sin guardar"><FiX /></button></div><div className="home-navigation-editor-section"><div className="home-navigation-editor-section-heading"><strong>Palabras del menú</strong><button type="button" onClick={() => addNavLink()}><FiPlus /> Agregar palabra</button></div><div className="home-navigation-editor-list">{draft.navLinks.map((item, index) => <NavigationEditorItem item={item} path={[index]} position={index} total={draft.navLinks.length} onUpdate={updateNavLink} onAddChild={addNavLink} onRemove={removeNavLink} onMove={moveNavLink} key={`nav-editor-${index}`} />)}</div></div><div className="home-navigation-editor-footer"><button type="button" onClick={cancelEditing}>Cancelar</button><button className="editor-save" type="button" onClick={savePage}><FiSave /> Guardar cambios</button></div></aside></>}
     <section className="home-cover-section">
       <div className="home-cover-grid">
         {shownPage.cards.map((card, index) => editing ? <EditableCard key={`edit-${index}`} card={card} index={index} setDraft={setDraft} /> : <EditableLink key={`${card.label}-${index}`} className="home-cover-card" to={card.to}>{card.image ? <img src={card.image} alt={card.label} loading="lazy" /> : <div className="home-cover-image-empty" aria-label={`Sin portada para ${card.label}`} />}</EditableLink>)}

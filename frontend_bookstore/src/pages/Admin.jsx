@@ -6,8 +6,8 @@ import PasswordField from '../components/PasswordField.jsx';
 import { api, assetUrl, isPrivateDropboxPreview } from '../lib/api.js';
 import { createGalleryId, readGalleryItems, writeGalleryItems } from '../lib/gallery.js';
 
-const sections = ['genres', 'home', 'gallery', 'users', 'backgrounds'];
-const labels = { books: 'Libros', genres: 'Géneros', home: 'Inicio', gallery: 'Galería otros', users: 'Usuarios', backgrounds: 'Fondos' };
+const sections = ['genres', 'gallery', 'users', 'backgrounds'];
+const labels = { books: 'Libros', genres: 'Géneros', gallery: 'Galería otros', users: 'Usuarios', backgrounds: 'Fondos' };
 const emptyFilters = { q: '', author: '', category: '', classification: '' };
 
 function AdminBookCover({ book }) {
